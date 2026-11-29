@@ -121,6 +121,23 @@ body{font-size:20px}
 #autre{font-size:22px;min-height:60px;width:100%}
 .who input{font-size:22px;min-height:56px;width:200px}
 .row .t{font-size:28px}
+.onglets{display:flex;gap:10px;flex-wrap:wrap}
+.onglet{border:3px solid var(--sunInk);background:transparent;color:var(--sunInk);border-radius:18px;padding:12px 20px;font:600 22px Fredoka,sans-serif;cursor:pointer;min-height:60px}
+.onglet[aria-selected=true]{background:var(--sunInk);color:var(--sun)}
+.gros{font-size:24px!important;min-height:64px!important}
+.jourlib{font:600 28px Fredoka,sans-serif;margin-left:6px}
+.art{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px}
+.ligne{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--card);border-radius:20px;padding:12px 14px;border:3px solid transparent}
+.ligne.plein{border-color:var(--sun)}
+.ligne b{font:600 24px/1.15 Fredoka,sans-serif;display:block}
+.ligne small{color:var(--mute);font-size:15px}
+.qte{display:flex;align-items:center;gap:8px}
+.qte button{width:72px;height:72px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);font:700 36px Fredoka,sans-serif;cursor:pointer}
+.qte input{width:84px;text-align:center;font:700 34px Fredoka,sans-serif;border:0;background:transparent;color:var(--ink);padding:0}
+.recap{font-size:20px}
+.recap table{width:100%;border-collapse:collapse}
+.recap td{padding:4px 0;border-bottom:1px solid var(--line)}
+.recap td:last-child{text-align:right;font-weight:800;white-space:nowrap}
 @media(max-width:700px){.mesure{grid-template-columns:minmax(0,1fr)}.fig{min-height:330px}}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}#merc{transition:none!important}}
 </style>
@@ -128,15 +145,19 @@ body{font-size:20px}
 <body>
 <header>
   <div>
-    <h1>La chasse aux microbes</h1>
-    <p>Petit-déjeuner Atlas · on prend la température, on gagne !</p>
+    <h1 id="titre">La chasse aux microbes</h1>
+    <p id="sous">Petit-déjeuner Atlas · on prend la température, on gagne !</p>
   </div>
+  <nav class="onglets" role="tablist">
+    <button class="onglet" data-vue="temp" aria-selected="true">Températures</button>
+    <button class="onglet" data-vue="cmd" aria-selected="false">Pain &amp; viennoiseries</button>
+  </nav>
   <label class="who">Je suis
     <input type="text" id="qui" placeholder="ton prénom" autocomplete="off" maxlength="30">
   </label>
 </header>
 
-<main>
+<main id="vue-temp">
 <div class="ecran">
  <div class="gauche">
   <section class="step">
@@ -195,6 +216,31 @@ body{font-size:20px}
       <div class="regle"><h3 style="color:var(--hot)">Le chaud les tue</h3><p>Au-dessus de 63 °C, ils ne survivent pas. Chez nous, le chafing reste toujours à 63 °C ou plus.</p></div>
     </div>
     <p class="note">Repères : AFSCA (Belgique) — plats froids et charcuterie max 7 °C, plats maintenus au chaud min 60 °C. L'Atlas vise plus strict : froid idéal ≤ 4 °C, chaud ≥ 63 °C.</p>
+  </section>
+</main>
+
+<main id="vue-cmd" hidden>
+  <section class="step">
+    <h2><span class="num">1</span>Livraison pour quel jour ?</h2>
+    <div class="tools"><input type="date" id="livraison" class="gros"><span class="jourlib" id="jourlib"></span></div>
+    <p class="note" id="delai"></p>
+  </section>
+  <section class="step">
+    <h2><span class="num">2</span>Combien on en veut ?</h2>
+    <div class="art" id="articles"></div>
+    <div class="tools"><button class="ghost" id="habituel">Remettre la commande habituelle</button><button class="ghost" id="zero">Tout à zéro</button></div>
+  </section>
+  <section class="step">
+    <h2><span class="num">3</span>J'envoie</h2>
+    <div class="panel">
+      <div id="recap" class="recap"></div>
+      <button class="save" id="envoyer">J'envoie la commande</button>
+      <p class="note">La commande part par mail à La Fleur du Pain (commande@lafleurdupain.com) avant 17 h. En cas de souci : 02/414.27.45.</p>
+    </div>
+  </section>
+  <section class="step">
+    <h2><span class="num">4</span>Dernières commandes</h2>
+    <div class="list" id="histo"></div>
   </section>
 </main>
 <div class="toast" id="toast"></div>
@@ -317,7 +363,7 @@ async function flush(){
     catch(e){ break; }
     q.shift(); store.set('atlas-temp-queue',JSON.stringify(q));
   }
-  envoi=false; etat();
+  envoi=false; etat(); if(typeof renderHisto==='function' && !$('vue-cmd').hidden) renderHisto();
 }
 
 /* ---- liste du jour ---- */
@@ -378,6 +424,87 @@ $('copier').addEventListener('click',async()=>{
   const txt=`Relevé températures petit-déjeuner – Atlas – ${jour}\nHeure\tMoment\tZone\tProduit\tTempérature\tStatut\tPar\n`+lignes.join('\n');
   try{ await navigator.clipboard.writeText(txt); toast('Relevé copié'); }catch(e){ toast('Copie refusée par le navigateur'); }
 });
+
+/* ======== COMMANDE PAIN & VIENNOISERIES ========
+   habituel = quantité proposée par défaut. Ajouter / retirer une ligne ici. */
+const ARTICLES = [
+  { code:'014',  nom:'Baguette parisienne',               habituel:7 },
+  { code:'1200', nom:'Baguette houloise',                 habituel:7 },
+  { code:'043',  nom:'Pain de mie carré grand (tranché)', habituel:0 },
+  { code:'093',  nom:'Américain chasseur (tranché)',      habituel:0 },
+  { code:'092L', nom:'Multi-céréales long (tranché)',     habituel:2 },
+  { code:'430',  nom:'Craquelin (tranché)',               habituel:1 },
+  { code:'420',  nom:'Cramique (tranché)',                habituel:1 },
+  { code:'220',  nom:'Mini-croissant',                    habituel:70 },
+  { code:'221',  nom:'Mini-couque au chocolat',           habituel:40 },
+  { code:'222',  nom:'Mini-couque aux raisins',           habituel:30 },
+  { code:'223R', nom:'Couque abricot (réduction)',        habituel:10 },
+  { code:'227',  nom:'Mini Huit',                         habituel:25 }
+];
+const HEURE_LIMITE = 17;
+const JOURS = ['DIM','LUN','MAR','MER','JEU','VEN','SAM'];
+let qtes = {};
+function habituel(){ ARTICLES.forEach(a=>qtes[a.code]=a.habituel); }
+habituel();
+const demain = new Date(); demain.setDate(demain.getDate()+1);
+$('livraison').value = ymd(demain);
+
+function renderArticles(){
+  $('articles').innerHTML = ARTICLES.map(a=>`<div class="ligne ${qtes[a.code]>0?'plein':''}"><div><b>${esc(a.nom)}</b><small>Code ${esc(a.code)}</small></div>
+    <div class="qte"><button data-c="${esc(a.code)}" data-d="-1" aria-label="Moins">−</button><input type="number" inputmode="numeric" min="0" data-q="${esc(a.code)}" value="${qtes[a.code]||0}" aria-label="Quantité ${esc(a.nom)}"><button data-c="${esc(a.code)}" data-d="1" aria-label="Plus">+</button></div></div>`).join('');
+  renderRecap();
+}
+function lignes(){ return ARTICLES.filter(a=>qtes[a.code]>0).map(a=>({code:a.code,nom:a.nom,qte:qtes[a.code]})); }
+function renderRecap(){
+  const l=lignes(), d=new Date($('livraison').value+'T12:00');
+  $('jourlib').textContent = isNaN(d)?'':JOURS[d.getDay()]+' '+d.toLocaleDateString('fr-BE');
+  const now=new Date(), pourDemain = $('livraison').value===ymd(demain);
+  $('delai').textContent = pourDemain && now.getHours()>=HEURE_LIMITE ? '⚠ Il est plus de 17 h : pour demain, téléphone d\'abord à la boulangerie (02/414.27.45).' : 'À envoyer avant 17 h la veille.';
+  $('recap').innerHTML = l.length ? '<table>'+l.map(x=>`<tr><td>${esc(x.nom)}</td><td>${x.qte}</td></tr>`).join('')+'</table>' : '<p>Aucun article.</p>';
+  $('envoyer').disabled = !l.length;
+}
+function commandes(){ try{ return JSON.parse(store.get('atlas-cmd-histo')||'[]'); }catch(e){ return []; } }
+function renderHisto(){
+  const c=commandes(), q=file().map(x=>x.id);
+  $('histo').innerHTML = c.length ? c.slice(0,10).map(x=>{
+    const d=new Date(x.livraison+'T12:00'); const env=new Date(x.ts);
+    const attente=q.includes(x.id);
+    return `<div class="row" style="--c:${attente?'var(--warn)':'var(--ok)'}"><time>${JOURS[d.getDay()]}</time><div><b>Livraison du ${esc(d.toLocaleDateString('fr-BE'))}</b><small>${esc(x.lignes.map(l=>l.qte+' '+l.nom).join(' · '))}<br>Par ${esc(x.qui)} le ${esc(env.toLocaleDateString('fr-BE'))} à ${String(env.getHours()).padStart(2,'0')}:${String(env.getMinutes()).padStart(2,'0')}</small></div><span class="t">${attente?'En attente':'Envoyée'}</span></div>`;}).join('')
+    : '<div class="empty">Pas encore de commande depuis cette tablette.</div>';
+}
+$('articles').addEventListener('click',e=>{ const b=e.target.closest('[data-c]'); if(!b) return;
+  const c=b.dataset.c; qtes[c]=Math.max(0,(qtes[c]||0)+Number(b.dataset.d)); renderArticles(); });
+$('articles').addEventListener('change',e=>{ const i=e.target.closest('[data-q]'); if(!i) return;
+  qtes[i.dataset.q]=Math.max(0,Math.round(Number(i.value)||0)); renderArticles(); });
+$('habituel').addEventListener('click',()=>{ habituel(); renderArticles(); });
+$('zero').addEventListener('click',()=>{ ARTICLES.forEach(a=>qtes[a.code]=0); renderArticles(); });
+$('livraison').addEventListener('change',renderRecap);
+let confirme=false;
+$('envoyer').addEventListener('click',()=>{
+  const qui=$('qui').value.trim(), l=lignes(), liv=$('livraison').value;
+  if(!qui){ toast('Écris ton prénom en haut'); $('qui').focus(); return; }
+  if(!liv){ toast('Choisis le jour de livraison'); return; }
+  if(liv < ymd(new Date())){ toast('Cette date est déjà passée'); return; }
+  if(!confirme){ confirme=true; $('envoyer').textContent='Sûr ? Je touche encore pour envoyer'; setTimeout(()=>{confirme=false;$('envoyer').textContent='J\'envoie la commande';},6000); return; }
+  confirme=false; $('envoyer').textContent='J\'envoie la commande';
+  store.set('atlas-temp-qui',qui);
+  const now=new Date();
+  const c={type:'commande',id:'c'+now.getTime().toString(36)+Math.random().toString(36).slice(2,6),ts:now.getTime(),livraison:liv,jour:JOURS[new Date(liv+'T12:00').getDay()],qui,lignes:l};
+  const h=commandes(); h.unshift(c); store.set('atlas-cmd-histo',JSON.stringify(h.slice(0,30)));
+  const q=file(); q.push(c); store.set('atlas-temp-queue',JSON.stringify(q));
+  flush().then(renderHisto); renderHisto();
+  toast(SHEET_URL?'Commande envoyée à la boulangerie 🥐':'Commande gardée : l\'envoi n\'est pas encore branché');
+});
+
+/* ---- onglets ---- */
+const TITRES={temp:['La chasse aux microbes','Petit-déjeuner Atlas · on prend la température, on gagne !'],cmd:['La commande du boulanger','La Fleur du Pain · à envoyer avant 17 h pour le lendemain']};
+function vue(v){
+  document.querySelectorAll('.onglet').forEach(b=>b.setAttribute('aria-selected',b.dataset.vue===v));
+  $('vue-temp').hidden = v!=='temp'; $('vue-cmd').hidden = v!=='cmd';
+  $('titre').textContent=TITRES[v][0]; $('sous').textContent=TITRES[v][1];
+  if(v==='temp') drawThermo(...last); else { renderArticles(); renderHisto(); }
+}
+document.querySelector('.onglets').addEventListener('click',e=>{ const b=e.target.closest('[data-vue]'); if(b) vue(b.dataset.vue); });
 
 /* ---- démarrage ---- */
 $('temp').value=zone.defaut;

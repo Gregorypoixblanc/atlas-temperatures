@@ -1,5 +1,5 @@
 // Garde l'appli disponible sans Wi-Fi. Changer VERSION à chaque mise à jour.
-const VERSION = 'atlas-temp-v1';
+const VERSION = 'atlas-temp-v2';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
