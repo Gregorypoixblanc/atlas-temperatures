@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Atlas · Températures petit-déj</title>
+<meta name="theme-color" content="#ffd23f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ludique, bienveillant, comme un jeu pour l'équipe du matin — jamais culpabilisant
+   IDEA: le thermomètre géant d'une affiche de cuisine pour enfants, avec la "zone microbes" au milieu
+   PICTURE: un thermomètre SVG vertical qui se remplit en direct, vert / orange / rouge
+   COLOUR and TYPE: blanc, jaune beurre #ffd23f, bleu glace #1f7ae0, rouge braise #f0461e ; Fredoka + Nunito
+   LAYOUT: étape 1 zone, étape 2 produit, étape 3 température + thermomètre, puis le relevé du jour */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#12161d);--ink:light-dark(#1c2230,#f2f4f8);--mute:light-dark(#5d6577,#a7b0c0);
+--card:light-dark(#f4f6fa,#1c222c);--line:light-dark(#e2e6ee,#2b3340);
+--sun:#ffd23f;--sunInk:#3a2c00;--cold:#1f7ae0;--hot:#f0461e;
+--ok:#16a34a;--warn:#f59e0b;--ko:#dc2626}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.big{font-family:Fredoka,Nunito,sans-serif}
+header{background:var(--sun);color:var(--sunInk);padding:18px max(5vw,16px) 16px;display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
+header h1{margin:0;font-size:clamp(26px,5vw,40px);line-height:1.05}
+header p{margin:2px 0 0;font-weight:600}
+.who{display:flex;gap:8px;align-items:center;font-weight:800}
+.who input{width:150px}
+main{max-width:1100px;margin:0 auto;padding:20px max(4vw,14px) 40px}
+.step{margin:0 0 26px}
+.step h2{font-size:22px;margin:0 0 12px;display:flex;align-items:center;gap:10px}
+.num{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:18px;flex:none}
+.zones{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px}
+.zone{border:3px solid var(--line);background:var(--card);border-radius:22px;padding:16px;display:flex;gap:14px;align-items:center;cursor:pointer;text-align:left;color:inherit;font:inherit;min-height:96px}
+.zone svg{width:64px;height:64px;flex:none}
+.zone b{display:block;font:600 24px/1.1 Fredoka,sans-serif}
+.zone span{color:var(--mute);font-size:15px}
+.zone[aria-pressed=true]{border-color:var(--zc);box-shadow:0 0 0 4px color-mix(in srgb,var(--zc) 25%,transparent)}
+.chips{display:flex;flex-wrap:wrap;gap:10px}
+.chip{border:2px solid var(--line);background:var(--card);color:inherit;border-radius:999px;padding:10px 18px;font:700 17px Nunito,sans-serif;cursor:pointer;min-height:48px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+input,button{font:inherit}
+input[type=text],input[type=number]{font-size:17px;padding:10px 12px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);min-height:46px}
+:focus-visible{outline:3px solid var(--cold);outline-offset:2px}
+.mesure{display:grid;grid-template-columns:minmax(0,1fr) 200px;gap:22px;align-items:stretch}
+.panel{background:var(--card);border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:16px}
+.dial{display:flex;align-items:center;justify-content:center;gap:14px}
+.pm{width:64px;height:64px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);font:700 30px Fredoka,sans-serif;cursor:pointer}
+.tval{display:flex;align-items:baseline;gap:4px}
+.tval input{width:150px;text-align:center;font:700 clamp(44px,9vw,64px)/1 Fredoka,sans-serif;border:0;background:transparent;padding:0;min-height:0}
+.tval span{font:600 30px Fredoka,sans-serif}
+.verdict{border-radius:18px;padding:16px 18px;color:#fff;display:flex;gap:14px;align-items:center}
+.verdict svg{width:58px;height:58px;flex:none}
+.verdict b{display:block;font:600 26px/1.1 Fredoka,sans-serif}
+.verdict p{margin:4px 0 0;font-weight:600}
+.v-ok{background:var(--ok)}.v-warn{background:var(--warn);color:#2b1a00}.v-ko{background:var(--ko)}
+.save{border:0;border-radius:18px;background:var(--ink);color:var(--bg);font:600 24px Fredoka,sans-serif;padding:16px;cursor:pointer;min-height:64px}
+.save:disabled{opacity:.4;cursor:not-allowed}
+.fig{position:relative;min-height:440px;background:var(--card);border-radius:24px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(120px);background:var(--ink);color:var(--bg);padding:14px 22px;border-radius:16px;font-weight:800;transition:transform .3s;z-index:9;max-width:92vw}
+.toast.on{transform:translateX(-50%) translateY(0)}
+.score{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 12px}
+.pill{border-radius:999px;padding:6px 14px;font-weight:800;font-size:15px;color:#fff}
+.list{display:grid;gap:8px}
+.row{display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--card);border-radius:16px;padding:10px 14px;border-left:8px solid var(--c)}
+.row time{font-weight:800;white-space:nowrap}
+.row .t{font:700 22px Fredoka,sans-serif;white-space:nowrap;color:var(--c)}
+.row small{display:block;color:var(--mute)}
+.empty{color:var(--mute);padding:14px;background:var(--card);border-radius:16px}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0 0}
+.ghost{border:2px solid var(--line);background:transparent;color:inherit;border-radius:12px;padding:8px 14px;font-weight:800;cursor:pointer;min-height:44px}
+.note{font-size:14px;color:var(--mute)}
+.regles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+.regle{background:var(--card);border-radius:18px;padding:14px 16px}
+.regle h3{margin:0 0 4px;font-size:20px}
+.regle p{margin:0}
+/* Tablette en paysage : choix à gauche, mesure à droite, tout sur un écran */
+@media(orientation:landscape) and (min-width:900px){
+  header{padding:10px 24px}
+  header h1{font-size:30px}
+  main{max-width:1400px;padding:14px 20px 30px}
+  .ecran{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:22px;align-items:start}
+  .droite{position:sticky;top:10px}
+  .step{margin-bottom:16px}
+  .step h2{font-size:20px;margin-bottom:8px}
+  .zones{grid-template-columns:1fr 1fr;gap:10px}
+  .zone{padding:12px;min-height:80px;gap:10px}
+  .zone svg{width:48px;height:48px}
+  .zone b{font-size:21px}
+  .zone span{font-size:13px}
+  .chip{padding:8px 15px;min-height:46px}
+  .mesure{grid-template-columns:minmax(0,1fr) 190px;gap:14px}
+  .panel{padding:16px;gap:12px}
+  .fig{min-height:0;height:calc(100vh - 150px);max-height:560px;min-height:380px}
+  .verdict b{font-size:22px}
+}
+/* GROS BOUTONS — lisible de loin, au doigt */
+body{font-size:20px}
+.step h2{font-size:26px!important}
+.num{width:42px;height:42px;font-size:22px}
+.chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:14px}
+.chip{font-size:26px!important;padding:18px 20px!important;min-height:84px!important;border-width:4px;border-radius:22px;font-family:Fredoka,sans-serif;font-weight:600}
+.zone{min-height:120px!important;padding:18px!important;border-width:4px}
+.zone svg{width:72px!important;height:72px!important}
+.zone b{font-size:30px!important}
+.zone span{font-size:16px!important}
+.pm{width:96px;height:96px;font-size:48px}
+.tval input{width:190px;font-size:76px}
+.tval span{font-size:38px}
+.verdict b{font-size:30px!important}
+.verdict p{font-size:20px}
+.verdict svg{width:72px;height:72px}
+.save{font-size:32px;min-height:96px;border-radius:24px}
+#autre{font-size:22px;min-height:60px;width:100%}
+.who input{font-size:22px;min-height:56px;width:200px}
+.row .t{font-size:28px}
+@media(max-width:700px){.mesure{grid-template-columns:minmax(0,1fr)}.fig{min-height:330px}}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}#merc{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>La chasse aux microbes</h1>
+    <p>Petit-déjeuner Atlas · on prend la température, on gagne !</p>
+  </div>
+  <label class="who">Je suis
+    <input type="text" id="qui" placeholder="ton prénom" autocomplete="off" maxlength="30">
+  </label>
+</header>
+
+<main>
+<div class="ecran">
+ <div class="gauche">
+  <section class="step">
+    <h2><span class="num">0</span>Quel moment ?</h2>
+    <div class="chips" id="moments"></div>
+  </section>
+
+  <section class="step">
+    <h2><span class="num">1</span>Où je mesure ?</h2>
+    <div class="zones" id="zones"></div>
+  </section>
+
+  <section class="step">
+    <h2><span class="num">2</span>Quel produit ?</h2>
+    <div class="chips" id="produits"></div>
+    <div class="tools"><input type="text" id="autre" placeholder="Autre produit…" maxlength="40"></div>
+  </section>
+ </div>
+ <div class="droite">
+
+  <section class="step">
+    <h2><span class="num">3</span>Combien de degrés ?</h2>
+    <div class="mesure">
+      <div class="panel">
+        <div class="dial">
+          <button class="pm" id="moins" aria-label="Moins 1 degré">−</button>
+          <label class="tval"><input type="number" id="temp" step="0.1" inputmode="decimal" aria-label="Température en degrés"><span>°C</span></label>
+          <button class="pm" id="plus" aria-label="Plus 1 degré">+</button>
+        </div>
+        <div class="verdict" id="verdict"></div>
+        <button class="save" id="save">J'enregistre ma mesure</button>
+        <p class="note" id="aide"></p>
+      </div>
+      <div class="fig"><svg id="thermo" role="img" aria-label="Thermomètre"></svg></div>
+    </div>
+  </section>
+ </div>
+</div>
+
+  <section class="step">
+    <h2><span class="num">4</span>Les mesures d'aujourd'hui</h2>
+    <div class="score" id="score"></div>
+    <div class="list" id="liste"></div>
+    <div class="tools">
+      <label>Jour <input type="text" id="jour" placeholder="AAAA-MM-JJ" style="width:150px"></label>
+      <button class="ghost" id="copier">Copier le relevé du jour</button>
+      <span class="note" id="etat"></span>
+    </div>
+  </section>
+
+  <section class="step">
+    <h2><span class="num">?</span>Pourquoi on fait ça</h2>
+    <div class="regles">
+      <div class="regle"><h3 style="color:var(--cold)">Le froid endort les microbes</h3><p>En dessous de 7 °C, ils dorment. Au-dessus, ils se réveillent et se multiplient très vite.</p></div>
+      <div class="regle"><h3 style="color:var(--ko)">Entre 7 et 60 °C : danger</h3><p>C'est la « zone microbes ». Un plat ne doit jamais y rester longtemps.</p></div>
+      <div class="regle"><h3 style="color:var(--hot)">Le chaud les tue</h3><p>Au-dessus de 63 °C, ils ne survivent pas. Chez nous, le chafing reste toujours à 63 °C ou plus.</p></div>
+    </div>
+    <p class="note">Repères : AFSCA (Belgique) — plats froids et charcuterie max 7 °C, plats maintenus au chaud min 60 °C. L'Atlas vise plus strict : froid idéal ≤ 4 °C, chaud ≥ 63 °C.</p>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+/* ======== CONFIGURATION — pour faire évoluer l'appli, on ajoute ici ========
+   sens "max" = il faut rester EN DESSOUS ; "min" = il faut rester AU-DESSUS.
+   ideal = objectif maison (vert) ; legal = limite AFSCA (au-delà = rouge).    */
+const ZONES = [
+  { id:'froid', nom:'Buffet froid', sous:'Charcuterie, fromage, yaourts…', couleur:'var(--cold)', icone:'flocon',
+    sens:'max', ideal:4, legal:7, defaut:4,
+    produits:['Fromage blanc','Salade de fruits'],
+    msg:{ ok:['Bravo, c\'est bien froid !','Les microbes dorment. Continue comme ça.'],
+          warn:['Attention, ça se réchauffe','Encore légal, mais remets au frigo ou ajoute de la glace. Re-mesure dans 30 min.'],
+          ko:['Stop ! Trop chaud','Retire le plat tout de suite et remets au frigo. S\'il est resté dehors longtemps : à la poubelle. Préviens le responsable.'] } },
+  { id:'chaud', nom:'Chafing dish', sous:'Œufs brouillés, bacon, saucisses…', couleur:'var(--hot)', icone:'flamme',
+    sens:'min', ideal:63, legal:60, defaut:65,
+    produits:['Œufs brouillés','Bacon'],
+    msg:{ ok:['Bravo, c\'est bien chaud !','Au-dessus de 63 °C, les microbes ne survivent pas.'],
+          warn:['Attention, ça refroidit','Monte le chauffe-plat ou change le brûleur, couvre le bac. Re-mesure dans 15 min.'],
+          ko:['Stop ! Pas assez chaud','Le plat est dans la zone microbes. Réchauffe-le à fond en cuisine. S\'il ne remonte pas vite : poubelle. Préviens le responsable.'] } }
+];
+/* Moments de relevé : ajouter une ligne pour un nouveau contrôle (ex. {id:'10h', nom:'Contrôle 10 h'}) */
+const MOMENTS = [
+  { id:'mep', nom:'Mise en place' },
+  { id:'8h30', nom:'Contrôle 8 h 30' }
+];
+/* Adresse du script Google (cahier des relevés). Laisser vide = mesures gardées sur la tablette. */
+const SHEET_URL = '';
+const COUL = {ok:'var(--ok)',warn:'var(--warn)',ko:'var(--ko)'};
+const LIB = {ok:'Parfait',warn:'Limite',ko:'Hors norme'};
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = { get(k){try{return localStorage.getItem(k)}catch(e){return null}}, set(k,v){try{localStorage.setItem(k,v)}catch(e){}} };
+const ymd = d => { const z=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate()); };
+
+const ICON = {
+  flocon:`<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" fill="#1f7ae0"/><g stroke="#fff" stroke-width="4" stroke-linecap="round"><path d="M32 12v40M14.7 22l34.6 20M14.7 42l34.6-20"/><path d="M26 15l6 5 6-5M26 49l6-5 6 5"/></g></svg>`,
+  flamme:`<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" fill="#f0461e"/><path d="M32 12c4 9 13 13 13 25a13 13 0 0 1-26 0c0-6 3-9 6-12 0 5 2 7 4 8-1-8 1-15 3-21z" fill="#ffd23f"/><path d="M32 34c3 4 6 6 6 10a6 6 0 0 1-12 0c0-4 3-6 6-10z" fill="#fff"/></svg>`
+};
+const FACE = {
+  ok:`<svg viewBox="0 0 58 58"><circle cx="29" cy="29" r="27" fill="#fff" opacity=".25"/><circle cx="20" cy="23" r="4" fill="#fff"/><circle cx="38" cy="23" r="4" fill="#fff"/><path d="M16 34q13 13 26 0" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round"/></svg>`,
+  warn:`<svg viewBox="0 0 58 58"><circle cx="29" cy="29" r="27" fill="#fff" opacity=".35"/><circle cx="20" cy="23" r="4" fill="#2b1a00"/><circle cx="38" cy="23" r="4" fill="#2b1a00"/><path d="M17 38h24" stroke="#2b1a00" stroke-width="5" stroke-linecap="round"/></svg>`,
+  ko:`<svg viewBox="0 0 58 58"><circle cx="29" cy="29" r="27" fill="#fff" opacity=".25"/><path d="M15 18l10 6M43 18l-10 6" stroke="#fff" stroke-width="4" stroke-linecap="round"/><circle cx="20" cy="27" r="4" fill="#fff"/><circle cx="38" cy="27" r="4" fill="#fff"/><path d="M16 44q13-12 26 0" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round"/></svg>`
+};
+
+const h0=new Date(); let moment = (h0.getHours()*60+h0.getMinutes() >= 8*60+15) ? MOMENTS[1] : MOMENTS[0];
+let zone = ZONES[0], produit = null, mesures = [];
+const jourInput = $('jour'); jourInput.value = ymd(new Date());
+$('qui').value = store.get('atlas-temp-qui') || '';
+$('qui').addEventListener('change', e => store.set('atlas-temp-qui', e.target.value.trim()));
+
+function verdict(z, t){
+  if (z.sens==='max') return t<=z.ideal?'ok':t<=z.legal?'warn':'ko';
+  return t>=z.ideal?'ok':t>=z.legal?'warn':'ko';
+}
+function temp(){ const v=parseFloat(String($('temp').value).replace(',','.')); return isFinite(v)?v:null; }
+
+function renderMoments(){
+  $('moments').innerHTML = MOMENTS.map(m=>`<button class="chip" data-m="${m.id}" aria-pressed="${m===moment}">${esc(m.nom)}</button>`).join('');
+}
+function renderZones(){
+  $('zones').innerHTML = ZONES.map(z=>`<button class="zone" data-z="${z.id}" style="--zc:${z.couleur}" aria-pressed="${z===zone}">${ICON[z.icone]||''}<div><b>${esc(z.nom)}</b><span>${esc(z.sous)}</span></div></button>`).join('');
+}
+function renderProduits(){
+  $('produits').innerHTML = zone.produits.map(p=>`<button class="chip" data-p="${esc(p)}" aria-pressed="${p===produit}">${esc(p)}</button>`).join('');
+}
+function renderVerdict(){
+  const t=temp(), box=$('verdict');
+  const regle = zone.sens==='max' ? `Objectif : ${zone.ideal} °C ou moins · limite légale ${zone.legal} °C` : `Objectif : ${zone.ideal} °C ou plus · limite légale ${zone.legal} °C`;
+  $('aide').textContent = regle;
+  if (t===null){ box.className='verdict'; box.style.background='var(--line)'; box.innerHTML='<div><b>Tape la température</b></div>'; drawThermo(null,null); return; }
+  const v=verdict(zone,t); box.style.background=''; box.className='verdict v-'+v;
+  box.innerHTML = FACE[v]+`<div><b>${esc(zone.msg[v][0])}</b><p>${esc(zone.msg[v][1])}</p></div>`;
+  drawThermo(t,v);
+  $('save').disabled = !(produit || $('autre').value.trim());
+}
+
+/* ---- thermomètre ---- */
+const s = $('thermo'), TMIN=-5, TMAX=90;
+let last=[null,null];
+function drawThermo(t,v){
+  last=[t,v];
+  const W=s.clientWidth, H=s.clientHeight; if(!W||!H) return;
+  const cx=Math.min(W*0.38,80), top=26, bulbR=26, bot=H-bulbR-22, tw=22;
+  const y=x=>bot-(Math.max(TMIN,Math.min(TMAX,x))-TMIN)/(TMAX-TMIN)*(bot-top);
+  const lx=cx+tw/2+14, fill=v?COUL[v]:'var(--line)';
+  const ticks=[0,4,7,20,40,60,63,80];
+  const lvl=t===null?bot:y(t);
+  s.innerHTML=`
+   <rect x="${cx-tw/2-10}" y="${y(60)}" width="${tw+20}" height="${y(7)-y(60)}" rx="8" fill="var(--ko)" opacity=".12"/>
+   <rect x="${cx-tw/2}" y="${top-10}" width="${tw}" height="${bot-top+20}" rx="${tw/2}" fill="var(--bg)" stroke="var(--ink)" stroke-width="3"/>
+   <rect id="merc" x="${cx-tw/2+5}" y="${lvl}" width="${tw-10}" height="${bot-lvl+6}" rx="${(tw-10)/2}" fill="${fill}" style="transition:y .4s,height .4s"/>
+   <circle cx="${cx}" cy="${bot+bulbR-4}" r="${bulbR}" fill="${fill}" stroke="var(--ink)" stroke-width="3"/>
+   <ellipse cx="${cx-8}" cy="${bot+bulbR-12}" rx="6" ry="4" fill="#fff" opacity=".55"/>
+   ${ticks.map(k=>`<line x1="${cx-tw/2-6}" x2="${cx-tw/2}" y1="${y(k)}" y2="${y(k)}" stroke="var(--ink)" stroke-width="2"/>`).join('')}
+   ${W>150?[[4,'idéal froid','var(--cold)'],[7,'limite froid 7°','var(--cold)'],[34,'zone microbes','var(--ko)'],[60,'limite chaud 60°','var(--hot)'],[63,'objectif 63°','var(--hot)']].map(([k,l,c],i)=>{
+      const yy = k===4? y(k)+12 : k===7? y(k)-4 : k===60? y(k)+14 : k===63? y(k)-6 : y(k);
+      return `<text x="${lx}" y="${yy}" fill="${c}" font-family="Nunito" font-weight="800" font-size="13">${l}</text>`}).join(''):''}
+   ${t!==null?`<text x="${cx}" y="${bot+bulbR+2}" text-anchor="middle" fill="#fff" font-family="Fredoka" font-weight="700" font-size="15">${esc(Math.round(t))}°</text>`:''}`;
+}
+const ro=new ResizeObserver(()=>drawThermo(...last)); ro.observe(s);
+
+/* ---- envoi vers le cahier Google ---- */
+function file(){ try{ return JSON.parse(store.get('atlas-temp-queue')||'[]'); }catch(e){ return []; } }
+function etat(){
+  const n=file().length;
+  $('etat').textContent = !SHEET_URL ? 'Mesures gardées sur cette tablette (cahier Google pas encore branché).'
+    : n ? n+' mesure(s) en attente d\'envoi — elles partiront dès que le Wi-Fi revient.' : 'Tout est envoyé au cahier Google ✔';
+}
+let envoi=false;
+async function flush(){
+  if(!SHEET_URL||envoi||!navigator.onLine){ etat(); return; }
+  envoi=true;
+  let q=file();
+  while(q.length){
+    try{ await fetch(SHEET_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(q[0])}); }
+    catch(e){ break; }
+    q.shift(); store.set('atlas-temp-queue',JSON.stringify(q));
+  }
+  envoi=false; etat();
+}
+
+/* ---- liste du jour ---- */
+function renderListe(){
+  const jour=jourInput.value.trim();
+  const du=mesures.filter(m=>m.jour===jour);
+  const n={ok:0,warn:0,ko:0}; du.forEach(m=>n[m.statut]=(n[m.statut]||0)+1);
+  $('score').innerHTML = du.length? Object.keys(n).map(k=>`<span class="pill" style="background:${COUL[k]};${k==='warn'?'color:#2b1a00':''}">${n[k]} ${LIB[k].toLowerCase()}</span>`).join('') : '';
+  $('liste').innerHTML = du.length ? du.map(m=>{
+    const z=ZONES.find(x=>x.id===m.zone);
+    const h=new Date(m.ts); const hh=String(h.getHours()).padStart(2,'0')+':'+String(h.getMinutes()).padStart(2,'0');
+    const mo=MOMENTS.find(x=>x.id===m.moment);
+    return `<div class="row" style="--c:${COUL[m.statut]||'var(--mute)'}"><time>${hh}</time><div><b>${esc(m.produit)}</b><small>${esc(mo?mo.nom:'')} · ${esc(z?z.nom:m.zone)} ·${esc(m.qui||'?')} · ${esc(LIB[m.statut]||'')}</small></div><span class="t">${esc(Number(m.temp).toFixed(1))}°</span></div>`;
+  }).join('') : `<div class="empty">Aucune mesure ce jour-là. La première est pour toi !</div>`;
+}
+
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(toast.k); toast.k=setTimeout(()=>t.classList.remove('on'),2600); }
+
+/* ---- événements ---- */
+$('moments').addEventListener('click',e=>{ const b=e.target.closest('[data-m]'); if(!b) return;
+  moment=MOMENTS.find(m=>m.id===b.dataset.m); renderMoments(); });
+$('zones').addEventListener('click',e=>{ const b=e.target.closest('[data-z]'); if(!b) return;
+  zone=ZONES.find(z=>z.id===b.dataset.z); produit=null; $('autre').value=''; $('temp').value=zone.defaut;
+  renderZones(); renderProduits(); renderVerdict(); });
+$('produits').addEventListener('click',e=>{ const b=e.target.closest('[data-p]'); if(!b) return;
+  produit=b.dataset.p; $('autre').value=''; renderProduits(); renderVerdict(); });
+$('autre').addEventListener('input',()=>{ if($('autre').value.trim()){produit=null; renderProduits();} renderVerdict(); });
+$('temp').addEventListener('input',renderVerdict);
+$('moins').addEventListener('click',()=>{ const t=temp()??zone.defaut; $('temp').value=Math.round((t-1)*10)/10; renderVerdict(); });
+$('plus').addEventListener('click',()=>{ const t=temp()??zone.defaut; $('temp').value=Math.round((t+1)*10)/10; renderVerdict(); });
+jourInput.addEventListener('change',renderListe);
+
+$('save').addEventListener('click',async()=>{
+  const t=temp(), p=produit||$('autre').value.trim(), qui=$('qui').value.trim();
+  if(t===null||!p){ toast('Choisis un produit et une température'); return; }
+  if(!qui){ toast('Écris ton prénom en haut, champion !'); $('qui').focus(); return; }
+  store.set('atlas-temp-qui',qui);
+  const now=new Date();
+  const m={moment:moment.id,zone:zone.id,produit:p,temp:t,statut:verdict(zone,t),qui,ts:now.getTime(),jour:ymd(now)};
+  const btn=$('save'); btn.disabled=true;
+  m.id = now.getTime().toString(36)+Math.random().toString(36).slice(2,7);
+  mesures.unshift(m);
+  const limite = Date.now()-60*864e5;
+  mesures = mesures.filter(x=>x.ts>limite);
+  store.set('atlas-temp-local',JSON.stringify(mesures));
+  const q = file(); q.push(m); store.set('atlas-temp-queue',JSON.stringify(q));
+  renderListe(); flush();
+  toast(m.statut==='ok'?'Mesure enregistrée · bien joué !':'Mesure enregistrée · pense à l\'action !');
+  produit=null; $('autre').value=''; renderProduits();
+  btn.disabled=false; renderVerdict();
+});
+
+$('copier').addEventListener('click',async()=>{
+  const jour=jourInput.value.trim();
+  const lignes=mesures.filter(m=>m.jour===jour).slice().reverse().map(m=>{
+    const h=new Date(m.ts); const z=ZONES.find(x=>x.id===m.zone); const mo=MOMENTS.find(x=>x.id===m.moment);
+    return `${String(h.getHours()).padStart(2,'0')}:${String(h.getMinutes()).padStart(2,'0')}\t${mo?mo.nom:''}\t${z?z.nom:m.zone}\t${m.produit}\t${Number(m.temp).toFixed(1)} °C\t${LIB[m.statut]}\t${m.qui}`;});
+  const txt=`Relevé températures petit-déjeuner – Atlas – ${jour}\nHeure\tMoment\tZone\tProduit\tTempérature\tStatut\tPar\n`+lignes.join('\n');
+  try{ await navigator.clipboard.writeText(txt); toast('Relevé copié'); }catch(e){ toast('Copie refusée par le navigateur'); }
+});
+
+/* ---- démarrage ---- */
+$('temp').value=zone.defaut;
+renderMoments(); renderZones(); renderProduits(); renderVerdict();
+try{ mesures=JSON.parse(store.get('atlas-temp-local')||'[]'); }catch(e){ mesures=[]; }
+renderListe();
+
+flush();
+window.addEventListener('online',flush);
+setInterval(flush,60000);
+if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
+}
+</script>
+</body>
+</html>
